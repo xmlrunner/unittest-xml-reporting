@@ -318,6 +318,55 @@ class XMLTestRunnerTestCase(unittest.TestCase):
             u'message="demonstrating non-ascii skipping: éçà"'.encode('utf8'),
             output)
 
+    def test_xmlrunner_restrictive_progress_stream(self):
+        class TestCase(unittest.TestCase):
+            def test_pass(self):
+                """café → passed"""
+
+            def test_fail(self):
+                """café → failed"""
+                self.fail('expected → actual')
+
+        writes = []
+
+        class RecordingStream(io.TextIOWrapper):
+            def write(self, text):
+                writes.append(text)
+                return super().write(text)
+
+        console = BytesIO()
+        report = BytesIO()
+        with RecordingStream(console, encoding='cp1252') as stream:
+            suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestCase)
+            result = xmlrunner.XMLTestRunner(
+                stream=stream, output=report, verbosity=2).run(suite)
+            stream.flush()
+            text = console.getvalue().decode('cp1252')
+
+        self.assertEqual(result.testsRun, 2)
+        self.assertEqual(len(result.failures), 1)
+        self.assertEqual(sum('test_pass (' in text for text in writes), 1)
+        self.assertIn(r'café \u2192 passed', text)
+        self.assertIn(r'expected \u2192 actual', text)
+        self.assertIn('café → passed'.encode('utf-8'), report.getvalue())
+        self.assertIn('expected → actual'.encode('utf-8'), report.getvalue())
+
+    def test_xmlrunner_propagates_progress_write_errors(self):
+        error = UnicodeEncodeError('ascii', '→', 0, 1, 'unrelated error')
+
+        class BrokenStream(io.TextIOWrapper):
+            def write(self, text):
+                if not self.tell():
+                    super().write('partial')
+                    raise error
+                return super().write(text)
+
+        with BrokenStream(BytesIO(), encoding='utf-8') as stream:
+            runner = xmlrunner.XMLTestRunner(stream=stream, output=BytesIO())
+            with self.assertRaises(UnicodeEncodeError) as caught:
+                runner.run(unittest.TestSuite())
+            self.assertIs(caught.exception, error)
+
     def test_xmlrunner_safe_xml_encoding_name(self):
         suite = unittest.TestSuite()
         suite.addTest(self.DummyTest('test_pass'))

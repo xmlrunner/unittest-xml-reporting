@@ -1,5 +1,6 @@
 
 import argparse
+import io
 import sys
 import time
 
@@ -11,6 +12,28 @@ from .result import _XMLTestResult
 UTF8 = 'UTF-8'
 
 
+class _ConsoleWriter:
+    """Keep a restrictive progress stream from aborting XML generation."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def __getattr__(self, name):
+        if name == '_stream':
+            raise AttributeError(name)
+        return getattr(self._stream, name)
+
+    def write(self, text):
+        # Check before writing. A failed write may already have emitted text.
+        if self._stream.errors == 'strict' and not text.isascii():
+            encoding = self._stream.encoding
+            try:
+                text.encode(encoding)
+            except UnicodeEncodeError:
+                text = text.encode(encoding, 'backslashreplace').decode(encoding)
+        return self._stream.write(text)
+
+
 class XMLTestRunner(TextTestRunner):
     """
     A test runner class that outputs the results in JUnit like XML files.
@@ -20,6 +43,11 @@ class XMLTestRunner(TextTestRunner):
                  elapsed_times=True, encoding=UTF8,
                  resultclass=None,
                  **kwargs):
+        stream = kwargs.get('stream')
+        if stream is None:
+            stream = sys.stderr
+        if isinstance(stream, io.TextIOWrapper):
+            kwargs['stream'] = _ConsoleWriter(stream)
         super(XMLTestRunner, self).__init__(**kwargs)
         self.output = output
         self.encoding = encoding
