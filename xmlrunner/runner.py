@@ -1,5 +1,6 @@
 
 import argparse
+import os
 import sys
 import time
 
@@ -21,7 +22,7 @@ class XMLTestRunner(TextTestRunner):
                  resultclass=None,
                  **kwargs):
         super(XMLTestRunner, self).__init__(**kwargs)
-        self.output = output
+        self.output = os.fsdecode(output) if isinstance(output, os.PathLike) else output
         self.encoding = encoding
         # None means default timestamped suffix
         # '' (empty) means no suffix

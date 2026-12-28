@@ -17,6 +17,7 @@ from xmlrunner.result import resolve_filename
 import doctest
 import tests.doctest_example
 from io import StringIO, BytesIO
+from pathlib import Path
 from tempfile import mkdtemp
 from tempfile import mkstemp
 from shutil import rmtree
@@ -770,6 +771,11 @@ class XMLTestRunnerTestCase(unittest.TestCase):
         suite = unittest.TestSuite()
         suite.addTest(self.DummyTest('test_pass'))
         runner.run(suite)
+
+    def test_xmlrunner_path_output_subdir(self):
+        output = Path(self.outdir) / 'reports'
+        suite = unittest.TestSuite([self.DummyTest('test_pass')])
+        self._test_xmlrunner(suite, outdir=output)
 
     def test_xmlrunner_patched_stdout(self):
         old_stdout, old_stderr = sys.stdout, sys.stderr
