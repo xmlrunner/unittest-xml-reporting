@@ -606,6 +606,56 @@ class XMLTestRunnerTestCase(unittest.TestCase):
         self.assertIn('test_fail'.encode('utf8'), output)
         self.assertNotIn('test_pass'.encode('utf8'), output)
 
+    def _check_subtest_failfast(self, error, failfast):
+        events = []
+
+        class Cases(unittest.TestCase):
+            """Expose whether the runner executes work after a subtest."""
+            def test_1_subtests(self):
+                """Run two subtests with the selected exception behavior."""
+                for index in range(2):
+                    with self.subTest(index=index):
+                        events.append(index)
+                        if error is not None:
+                            raise error('subtest failed')
+
+            def test_2_following(self):
+                """Record execution of the following test case."""
+                events.append('following')
+
+        output = BytesIO()
+        runner = xmlrunner.XMLTestRunner(
+            stream=self.stream, output=output, failfast=failfast)
+        result = runner.run(
+            unittest.defaultTestLoader.loadTestsFromTestCase(Cases))
+        stopped = failfast and error is not None
+        self.assertEqual(events, [0] if stopped else [0, 1, 'following'])
+        self.assertEqual(result.testsRun, 1 if stopped else 2)
+        self.assertEqual(result.shouldStop, stopped)
+        self.assertEqual(result.wasSuccessful(), error is None)
+        if stopped:
+            self.assertNotIn(b'name="test_2_following"', output.getvalue())
+        else:
+            self.assertIn(b'name="test_2_following"', output.getvalue())
+
+    def test_xmlrunner_subtest_failfast(self):
+        """Stop the suite after either kind of unsuccessful subtest."""
+        for error in (AssertionError, RuntimeError):
+            with self.subTest(error=error):
+                self._check_subtest_failfast(error, True)
+
+    def test_xmlrunner_subtest_without_failfast(self):
+        """Keep running unsuccessful subtests when failfast is disabled."""
+        for error in (AssertionError, RuntimeError):
+            with self.subTest(error=error):
+                self._check_subtest_failfast(error, False)
+
+    def test_xmlrunner_successful_subtest_does_not_stop(self):
+        """Keep running successful subtests under either stop policy."""
+        for failfast in (False, True):
+            with self.subTest(failfast=failfast):
+                self._check_subtest_failfast(None, failfast)
+
     def test_xmlrunner_verbose(self):
         self.verbosity = 1
         suite = unittest.TestSuite()

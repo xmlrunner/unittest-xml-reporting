@@ -378,6 +378,8 @@ class _XMLTestResult(TextTestResult):
         Called when a subTest method raises an error.
         """
         if err is not None:
+            if self.failfast:
+                self.stop()
 
             errorText = None
             errorValue = None
